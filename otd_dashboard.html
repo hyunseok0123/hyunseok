@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>납기준수율 대시보드</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f0f2f5;
+            color: #333;
+        }
+        .header {
+            background: linear-gradient(135deg, #1a237e, #283593);
+            color: white;
+            padding: 20px 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header h1 { font-size: 24px; font-weight: 600; }
+        .header .date { font-size: 14px; opacity: 0.8; }
+        .controls {
+            background: white;
+            padding: 15px 40px;
+            border-bottom: 1px solid #e0e0e0;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .controls label { font-size: 13px; color: #666; font-weight: 500; }
+        .controls select, .controls input {
+            padding: 6px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+        .controls button {
+            padding: 8px 20px;
+            background: #1a237e;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .controls button:hover { background: #283593; }
+        .controls button.secondary {
+            background: #4caf50;
+        }
+        .container { padding: 20px 40px; }
+        .kpi-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .kpi-card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+        .kpi-card .label { font-size: 13px; color: #888; margin-bottom: 8px; }
+        .kpi-card .value { font-size: 32px; font-weight: 700; }
+        .kpi-card .sub { font-size: 12px; margin-top: 4px; }
+        .kpi-card .up { color: #4caf50; }
+        .kpi-card .down { color: #f44336; }
+        .chart-row {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .chart-card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+        .chart-card h3 {
+            font-size: 15px;
+            color: #555;
+            margin-bottom: 16px;
+            font-weight: 600;
+        }
+        .chart-full {
+            grid-template-columns: 1fr;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        th {
+            background: #f5f5f5;
+            padding: 10px 12px;
+            text-align: left;
+            font-weight: 600;
+            color: #555;
+            border-bottom: 2px solid #e0e0e0;
+        }
+        td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #eee;
+        }
+        tr:hover { background: #fafafa; }
+        .badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .badge-green { background: #e8f5e9; color: #2e7d32; }
+        .badge-red { background: #ffebee; color: #c62828; }
+        .badge-yellow { background: #fff8e1; color: #f57f17; }
+        .target-line { border-top: 2px dashed #f44336; }
+        .export-btns { display: flex; gap: 8px; }
+        .export-btns button {
+            padding: 6px 14px;
+            font-size: 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            border: 1px solid #ddd;
+            background: white;
+        }
+        .export-btns button:hover { background: #f5f5f5; }
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-overlay.active { display: flex; }
+        .modal {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            width: 600px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .modal h2 { margin-bottom: 20px; font-size: 18px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 500; }
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .btn-row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+        .btn-row button {
+            padding: 8px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            border: 1px solid #ddd;
+        }
+        .btn-primary { background: #1a237e; color: white; border: none !important; }
+        .btn-danger { background: #f44336; color: white; border: none !important; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div>
+        <h1>납기준수율 대시보드 (OTD Dashboard)</h1>
+        <div class="date" id="currentDate"></div>
+    </div>
+    <div class="export-btns">
+        <button onclick="exportCSV()">CSV 내보내기</button>
+        <button onclick="window.print()">인쇄</button>
+    </div>
+</div>
+
+<div class="controls">
+    <div>
+        <label>기간</label><br>
+        <select id="periodFilter" onchange="updateDashboard()">
+            <option value="monthly">월별</option>
+            <option value="quarterly">분기별</option>
+            <option value="yearly">연간</option>
+        </select>
+    </div>
+    <div>
+        <label>연도</label><br>
+        <select id="yearFilter" onchange="updateDashboard()">
+            <option value="2026" selected>2026</option>
+            <option value="2025">2025</option>
+        </select>
+    </div>
+    <div>
+        <label>제품군</label><br>
+        <select id="productFilter" onchange="updateDashboard()">
+            <option value="all">전체</option>
+            <option value="A">제품군 A</option>
+            <option value="B">제품군 B</option>
+            <option value="C">제품군 C</option>
+        </select>
+    </div>
+    <div>
+        <label>목표 납기준수율 (%)</label><br>
+        <input type="number" id="targetRate" value="95" min="0" max="100" onchange="updateDashboard()">
+    </div>
+    <button class="secondary" onclick="openAddModal()">+ 데이터 추가</button>
+</div>
+
+<div class="container">
+    <!-- KPI Cards -->
+    <div class="kpi-row" id="kpiRow"></div>
+
+    <!-- Charts Row 1 -->
+    <div class="chart-row">
+        <div class="chart-card">
+            <h3>월별 납기준수율 추이</h3>
+            <canvas id="trendChart"></canvas>
+        </div>
+        <div class="chart-card">
+            <h3>제품군별 납기준수율</h3>
+            <canvas id="productChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Charts Row 2 -->
+    <div class="chart-row">
+        <div class="chart-card">
+            <h3>납기 지연 원인 분석</h3>
+            <canvas id="causeChart"></canvas>
+        </div>
+        <div class="chart-card">
+            <h3>납기 현황 요약</h3>
+            <canvas id="statusChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Detail Table -->
+    <div class="chart-row chart-full">
+        <div class="chart-card">
+            <h3>주문별 상세 현황</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>주문번호</th>
+                        <th>고객사</th>
+                        <th>제품군</th>
+                        <th>주문일</th>
+                        <th>납기일</th>
+                        <th>실제납품일</th>
+                        <th>차이(일)</th>
+                        <th>상태</th>
+                    </tr>
+                </thead>
+                <tbody id="orderTable"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Add Data Modal -->
+<div class="modal-overlay" id="addModal">
+    <div class="modal">
+        <h2>주문 데이터 추가</h2>
+        <div class="form-row">
+            <div class="form-group">
+                <label>주문번호</label>
+                <input type="text" id="fOrderNo" placeholder="ORD-2026-XXX">
+            </div>
+            <div class="form-group">
+                <label>고객사</label>
+                <input type="text" id="fCustomer" placeholder="고객사명">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>제품군</label>
+                <select id="fProduct">
+                    <option value="A">제품군 A</option>
+                    <option value="B">제품군 B</option>
+                    <option value="C">제품군 C</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>주문수량</label>
+                <input type="number" id="fQty" value="100">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>주문일</label>
+                <input type="date" id="fOrderDate">
+            </div>
+            <div class="form-group">
+                <label>납기일</label>
+                <input type="date" id="fDueDate">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>실제납품일 (미납품시 비워두세요)</label>
+                <input type="date" id="fDelivDate">
+            </div>
+            <div class="form-group">
+                <label>지연 원인 (지연시)</label>
+                <select id="fCause">
+                    <option value="">해당없음</option>
+                    <option value="자재 부족">자재 부족</option>
+                    <option value="생산 지연">생산 지연</option>
+                    <option value="품질 이슈">품질 이슈</option>
+                    <option value="물류 지연">물류 지연</option>
+                    <option value="설계 변경">설계 변경</option>
+                </select>
+            </div>
+        </div>
+        <div class="btn-row">
+            <button onclick="closeAddModal()">취소</button>
+            <button class="btn-primary" onclick="addOrder()">추가</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ==================== 샘플 데이터 ====================
+let orders = [
+    { no: "ORD-2026-001", customer: "삼성전자", product: "A", qty: 500, orderDate: "2026-01-05", dueDate: "2026-01-20", delivDate: "2026-01-18", cause: "" },
+    { no: "ORD-2026-002", customer: "LG전자", product: "B", qty: 300, orderDate: "2026-01-08", dueDate: "2026-01-25", delivDate: "2026-01-27", cause: "자재 부족" },
+    { no: "ORD-2026-003", customer: "현대자동차", product: "A", qty: 1000, orderDate: "2026-01-10", dueDate: "2026-01-30", delivDate: "2026-01-29", cause: "" },
+    { no: "ORD-2026-004", customer: "SK하이닉스", product: "C", qty: 200, orderDate: "2026-01-12", dueDate: "2026-02-01", delivDate: "2026-02-05", cause: "생산 지연" },
+    { no: "ORD-2026-005", customer: "포스코", product: "B", qty: 800, orderDate: "2026-01-15", dueDate: "2026-02-05", delivDate: "2026-02-04", cause: "" },
+    { no: "ORD-2026-006", customer: "삼성SDI", product: "A", qty: 400, orderDate: "2026-02-01", dueDate: "2026-02-15", delivDate: "2026-02-15", cause: "" },
+    { no: "ORD-2026-007", customer: "LG화학", product: "C", qty: 600, orderDate: "2026-02-03", dueDate: "2026-02-18", delivDate: "2026-02-22", cause: "품질 이슈" },
+    { no: "ORD-2026-008", customer: "현대모비스", product: "B", qty: 350, orderDate: "2026-02-05", dueDate: "2026-02-20", delivDate: "2026-02-19", cause: "" },
+    { no: "ORD-2026-009", customer: "삼성전자", product: "A", qty: 750, orderDate: "2026-02-10", dueDate: "2026-02-25", delivDate: "2026-02-26", cause: "물류 지연" },
+    { no: "ORD-2026-010", customer: "기아", product: "C", qty: 450, orderDate: "2026-02-12", dueDate: "2026-02-27", delivDate: "2026-02-25", cause: "" },
+    { no: "ORD-2026-011", customer: "LG전자", product: "A", qty: 550, orderDate: "2026-01-20", dueDate: "2026-02-10", delivDate: "2026-02-10", cause: "" },
+    { no: "ORD-2026-012", customer: "SK이노베이션", product: "B", qty: 280, orderDate: "2026-01-22", dueDate: "2026-02-08", delivDate: "2026-02-12", cause: "설계 변경" },
+    { no: "ORD-2026-013", customer: "한화솔루션", product: "C", qty: 900, orderDate: "2026-02-15", dueDate: "2026-02-28", delivDate: "", cause: "" },
+    { no: "ORD-2026-014", customer: "두산에너빌리티", product: "A", qty: 320, orderDate: "2026-01-18", dueDate: "2026-02-03", delivDate: "2026-02-01", cause: "" },
+    { no: "ORD-2026-015", customer: "포스코홀딩스", product: "B", qty: 670, orderDate: "2026-02-08", dueDate: "2026-02-22", delivDate: "2026-02-22", cause: "" },
+    { no: "ORD-2026-016", customer: "삼성전자", product: "C", qty: 410, orderDate: "2026-01-25", dueDate: "2026-02-12", delivDate: "2026-02-14", cause: "자재 부족" },
+    { no: "ORD-2026-017", customer: "현대자동차", product: "A", qty: 580, orderDate: "2026-02-18", dueDate: "2026-03-05", delivDate: "", cause: "" },
+    { no: "ORD-2026-018", customer: "LG에너지솔루션", product: "B", qty: 720, orderDate: "2026-02-20", dueDate: "2026-03-08", delivDate: "", cause: "" },
+    { no: "ORD-2026-019", customer: "SK하이닉스", product: "A", qty: 390, orderDate: "2026-01-28", dueDate: "2026-02-15", delivDate: "2026-02-13", cause: "" },
+    { no: "ORD-2026-020", customer: "삼성SDI", product: "C", qty: 510, orderDate: "2026-02-01", dueDate: "2026-02-20", delivDate: "2026-02-23", cause: "생산 지연" },
+];
+
+// ==================== 차트 인스턴스 ====================
+let trendChart, productChart, causeChart, statusChart;
+
+// ==================== 유틸리티 ====================
+function dateDiff(d1, d2) {
+    return Math.round((new Date(d1) - new Date(d2)) / (1000 * 60 * 60 * 24));
+}
+
+function getMonth(dateStr) {
+    return new Date(dateStr).getMonth() + 1;
+}
+
+function getQuarter(dateStr) {
+    return Math.ceil((new Date(dateStr).getMonth() + 1) / 3);
+}
+
+function isOnTime(order) {
+    if (!order.delivDate) return null; // 미납품
+    return new Date(order.delivDate) <= new Date(order.dueDate);
+}
+
+// ==================== 데이터 필터링 ====================
+function getFilteredOrders() {
+    const year = document.getElementById('yearFilter').value;
+    const product = document.getElementById('productFilter').value;
+
+    return orders.filter(o => {
+        const orderYear = new Date(o.dueDate).getFullYear().toString();
+        if (orderYear !== year) return false;
+        if (product !== 'all' && o.product !== product) return false;
+        return true;
+    });
+}
+
+// ==================== KPI 업데이트 ====================
+function updateKPIs(filtered) {
+    const target = parseFloat(document.getElementById('targetRate').value);
+    const delivered = filtered.filter(o => o.delivDate !== "");
+    const onTime = delivered.filter(o => isOnTime(o));
+    const late = delivered.filter(o => !isOnTime(o));
+    const pending = filtered.filter(o => o.delivDate === "");
+
+    const otdRate = delivered.length > 0 ? (onTime.length / delivered.length * 100) : 0;
+    const avgDelay = late.length > 0
+        ? (late.reduce((sum, o) => sum + dateDiff(o.delivDate, o.dueDate), 0) / late.length).toFixed(1)
+        : 0;
+
+    const totalQty = filtered.reduce((sum, o) => sum + o.qty, 0);
+    const gapFromTarget = (otdRate - target).toFixed(1);
+
+    document.getElementById('kpiRow').innerHTML = `
+        <div class="kpi-card">
+            <div class="label">납기준수율 (OTD Rate)</div>
+            <div class="value" style="color: ${otdRate >= target ? '#4caf50' : '#f44336'}">${otdRate.toFixed(1)}%</div>
+            <div class="sub ${gapFromTarget >= 0 ? 'up' : 'down'}">목표(${target}%) 대비 ${gapFromTarget >= 0 ? '+' : ''}${gapFromTarget}%p</div>
+        </div>
+        <div class="kpi-card">
+            <div class="label">총 주문 건수</div>
+            <div class="value">${filtered.length}<span style="font-size:16px;color:#888"> 건</span></div>
+            <div class="sub">납품완료 ${delivered.length}건 / 미납품 ${pending.length}건</div>
+        </div>
+        <div class="kpi-card">
+            <div class="label">정시 납품</div>
+            <div class="value up">${onTime.length}<span style="font-size:16px;color:#888"> 건</span></div>
+            <div class="sub">총 납품수량 ${totalQty.toLocaleString()} EA</div>
+        </div>
+        <div class="kpi-card">
+            <div class="label">지연 납품</div>
+            <div class="value down">${late.length}<span style="font-size:16px;color:#888"> 건</span></div>
+            <div class="sub">평균 지연일수 ${avgDelay}일</div>
+        </div>
+    `;
+}
+
+// ==================== 월별 추이 차트 ====================
+function updateTrendChart(filtered) {
+    const target = parseFloat(document.getElementById('targetRate').value);
+    const months = {};
+
+    filtered.forEach(o => {
+        if (!o.delivDate) return;
+        const m = getMonth(o.dueDate);
+        if (!months[m]) months[m] = { total: 0, onTime: 0 };
+        months[m].total++;
+        if (isOnTime(o)) months[m].onTime++;
+    });
+
+    const labels = [];
+    const data = [];
+    const targets = [];
+    for (let m = 1; m <= 12; m++) {
+        if (months[m]) {
+            labels.push(m + '월');
+            data.push((months[m].onTime / months[m].total * 100).toFixed(1));
+            targets.push(target);
+        }
+    }
+
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(document.getElementById('trendChart'), {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: '납기준수율',
+                    data,
+                    borderColor: '#1a237e',
+                    backgroundColor: 'rgba(26,35,126,0.1)',
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 6,
+                    pointBackgroundColor: '#1a237e',
+                },
+                {
+                    label: '목표',
+                    data: targets,
+                    borderColor: '#f44336',
+                    borderDash: [8, 4],
+                    pointRadius: 0,
+                    fill: false,
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: { min: 0, max: 100, ticks: { callback: v => v + '%' } }
+            },
+            plugins: {
+                tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y + '%' } }
+            }
+        }
+    });
+}
+
+// ==================== 제품군별 차트 ====================
+function updateProductChart(filtered) {
+    const target = parseFloat(document.getElementById('targetRate').value);
+    const products = {};
+
+    filtered.forEach(o => {
+        if (!o.delivDate) return;
+        if (!products[o.product]) products[o.product] = { total: 0, onTime: 0 };
+        products[o.product].total++;
+        if (isOnTime(o)) products[o.product].onTime++;
+    });
+
+    const labels = Object.keys(products).sort().map(p => '제품군 ' + p);
+    const data = Object.keys(products).sort().map(p =>
+        (products[p].onTime / products[p].total * 100).toFixed(1)
+    );
+    const colors = data.map(d => d >= target ? '#4caf50' : '#f44336');
+
+    if (productChart) productChart.destroy();
+    productChart = new Chart(document.getElementById('productChart'), {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [{
+                label: '납기준수율',
+                data,
+                backgroundColor: colors,
+                borderRadius: 6,
+            }]
+        },
+        options: {
+            responsive: true,
+            indexAxis: 'y',
+            scales: {
+                x: { min: 0, max: 100, ticks: { callback: v => v + '%' } }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: { callbacks: { label: ctx => ctx.parsed.x + '%' } }
+            }
+        },
+        plugins: [ChartDataLabels],
+    });
+}
+
+// ==================== 지연 원인 차트 ====================
+function updateCauseChart(filtered) {
+    const causes = {};
+    filtered.forEach(o => {
+        if (o.cause) {
+            causes[o.cause] = (causes[o.cause] || 0) + 1;
+        }
+    });
+
+    const labels = Object.keys(causes);
+    const data = Object.values(causes);
+    const bgColors = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa'];
+
+    if (causeChart) causeChart.destroy();
+    causeChart = new Chart(document.getElementById('causeChart'), {
+        type: 'doughnut',
+        data: {
+            labels,
+            datasets: [{ data, backgroundColor: bgColors }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { position: 'bottom' },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => {
+                            const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                            const pct = (ctx.parsed / total * 100).toFixed(1);
+                            return ctx.label + ': ' + ctx.parsed + '건 (' + pct + '%)';
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+// ==================== 납기 현황 요약 차트 ====================
+function updateStatusChart(filtered) {
+    const delivered = filtered.filter(o => o.delivDate !== "");
+    const onTime = delivered.filter(o => isOnTime(o)).length;
+    const late = delivered.filter(o => !isOnTime(o)).length;
+    const pending = filtered.filter(o => o.delivDate === "").length;
+
+    if (statusChart) statusChart.destroy();
+    statusChart = new Chart(document.getElementById('statusChart'), {
+        type: 'pie',
+        data: {
+            labels: ['정시 납품', '지연 납품', '미납품'],
+            datasets: [{
+                data: [onTime, late, pending],
+                backgroundColor: ['#4caf50', '#f44336', '#ff9800']
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { position: 'bottom' },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => {
+                            const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                            const pct = (ctx.parsed / total * 100).toFixed(1);
+                            return ctx.label + ': ' + ctx.parsed + '건 (' + pct + '%)';
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+// ==================== 상세 테이블 ====================
+function updateTable(filtered) {
+    const tbody = document.getElementById('orderTable');
+    tbody.innerHTML = filtered.map(o => {
+        let diff = '';
+        let badge = '';
+        if (o.delivDate) {
+            const d = dateDiff(o.delivDate, o.dueDate);
+            diff = d > 0 ? `+${d}` : d.toString();
+            if (d <= 0) badge = '<span class="badge badge-green">정시</span>';
+            else badge = '<span class="badge badge-red">지연</span>';
+        } else {
+            diff = '-';
+            badge = '<span class="badge badge-yellow">미납품</span>';
+        }
+        return `<tr>
+            <td>${o.no}</td>
+            <td>${o.customer}</td>
+            <td>제품군 ${o.product}</td>
+            <td>${o.orderDate}</td>
+            <td>${o.dueDate}</td>
+            <td>${o.delivDate || '-'}</td>
+            <td>${diff}</td>
+            <td>${badge}</td>
+        </tr>`;
+    }).join('');
+}
+
+// ==================== 대시보드 업데이트 ====================
+function updateDashboard() {
+    const filtered = getFilteredOrders();
+    updateKPIs(filtered);
+    updateTrendChart(filtered);
+    updateProductChart(filtered);
+    updateCauseChart(filtered);
+    updateStatusChart(filtered);
+    updateTable(filtered);
+}
+
+// ==================== 데이터 추가 ====================
+function openAddModal() {
+    document.getElementById('addModal').classList.add('active');
+    document.getElementById('fOrderNo').value = `ORD-2026-${String(orders.length + 1).padStart(3, '0')}`;
+}
+
+function closeAddModal() {
+    document.getElementById('addModal').classList.remove('active');
+}
+
+function addOrder() {
+    const order = {
+        no: document.getElementById('fOrderNo').value,
+        customer: document.getElementById('fCustomer').value,
+        product: document.getElementById('fProduct').value,
+        qty: parseInt(document.getElementById('fQty').value),
+        orderDate: document.getElementById('fOrderDate').value,
+        dueDate: document.getElementById('fDueDate').value,
+        delivDate: document.getElementById('fDelivDate').value,
+        cause: document.getElementById('fCause').value,
+    };
+
+    if (!order.no || !order.customer || !order.orderDate || !order.dueDate) {
+        alert('필수 항목을 모두 입력해주세요.');
+        return;
+    }
+
+    orders.push(order);
+    closeAddModal();
+    updateDashboard();
+}
+
+// ==================== CSV 내보내기 ====================
+function exportCSV() {
+    const filtered = getFilteredOrders();
+    let csv = '\uFEFF주문번호,고객사,제품군,수량,주문일,납기일,실제납품일,차이(일),상태,지연원인\n';
+    filtered.forEach(o => {
+        let diff = '', status = '';
+        if (o.delivDate) {
+            const d = dateDiff(o.delivDate, o.dueDate);
+            diff = d;
+            status = d <= 0 ? '정시' : '지연';
+        } else {
+            diff = '';
+            status = '미납품';
+        }
+        csv += `${o.no},${o.customer},제품군 ${o.product},${o.qty},${o.orderDate},${o.dueDate},${o.delivDate},${diff},${status},${o.cause}\n`;
+    });
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `납기준수율_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+}
+
+// ==================== 초기화 ====================
+document.getElementById('currentDate').textContent =
+    new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }) + ' 기준';
+
+updateDashboard();
+</script>
+
+</body>
+</html>
